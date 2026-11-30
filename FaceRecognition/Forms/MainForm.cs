@@ -13,6 +13,7 @@ public partial class MainForm : Form
 {
     private readonly CameraService _camera = new();
     private readonly FaceDatasetService _dataset = new();
+    private readonly FaceRecognizerService _recognizer = new();
     private FaceDetector? _detector;
 
     // Son işlenen kare ve içindeki yüzler (örnek eklerken kullanılır)
@@ -46,6 +47,13 @@ public partial class MainForm : Form
         }
 
         RefreshDatasetInfo();
+
+        // Daha önce eklenmiş örnekler varsa model açılışta otomatik eğitilir.
+        if (_detector != null && _dataset.GetLabels().Count > 0)
+        {
+            TrainModel(showMessages: false);
+        }
+
         UpdateButtons();
     }
 
@@ -54,6 +62,7 @@ public partial class MainForm : Form
         StopCamera();
         _camera.Dispose();
         _detector?.Dispose();
+        _recognizer.Dispose();
         _lastFrame?.Dispose();
     }
 
@@ -174,9 +183,16 @@ public partial class MainForm : Form
         UpdateResultLabels(results);
     }
 
+    /// <summary>Yüzü standart biçime getirip eğitilmiş modelle tanımaya çalışır.</summary>
     private FaceResult RecognizeFace(Mat frame, Rect face)
     {
-        return FaceResult.DetectedOnly(face);
+        if (!_recognizer.IsTrained)
+        {
+            return FaceResult.DetectedOnly(face);
+        }
+
+        using Mat standardFace = FaceDetector.ExtractFace(frame, face);
+        return _recognizer.Recognize(standardFace, face);
     }
 
     /// <summary>
@@ -280,6 +296,47 @@ public partial class MainForm : Form
         }
     }
 
+    private void btnTrain_Click(object? sender, EventArgs e)
+    {
+        TrainModel(showMessages: true);
+    }
+
+    /// <summary>Veri setindeki tüm örneklerle LBPH modelini eğitir.</summary>
+    private void TrainModel(bool showMessages)
+    {
+        try
+        {
+            Cursor = Cursors.WaitCursor;
+            using TrainingData data = _dataset.LoadTrainingData();
+
+            if (data.SampleCount == 0)
+            {
+                if (showMessages)
+                {
+                    ShowWarning("Veri setinde örnek yok. Önce bir etiket yazıp \"Örnek Ekle\" ile yüz örnekleri ekleyin.");
+                }
+                return;
+            }
+
+            _recognizer.Train(data);
+            tsslStatus.Text = $"Model eğitildi: {data.PersonCount} kişi, {data.SampleCount} örnek.";
+
+            if (showMessages && data.PersonCount < 2)
+            {
+                ShowWarning("Model tek kişiyle eğitildi. Daha anlamlı bir tanıma için en az iki farklı kişi (etiket) " +
+                            "ekleyin. Tek kişiyle de, bu kişiye benzemeyen yüzler \"Bilinmiyor\" olarak gösterilir.");
+            }
+        }
+        catch (Exception ex) when (ex is OpenCVException or InvalidOperationException or IOException)
+        {
+            ShowError($"Model eğitilemedi.\n\nAyrıntı: {ex.Message}");
+        }
+        finally
+        {
+            Cursor = Cursors.Default;
+        }
+    }
+
     private void lstLabels_SelectedIndexChanged(object? sender, EventArgs e)
     {
         // Listeden bir kişi seçilince adı etiket kutusuna yazılır (aynı kişiye örnek eklemek kolaylaşır).
@@ -327,6 +384,7 @@ public partial class MainForm : Form
         btnStopCamera.Enabled = cameraOn;
         btnSelectImage.Enabled = ready;
         btnAddSample.Enabled = ready;
+        btnTrain.Enabled = ready;
     }
 
     private void ShowError(string message)

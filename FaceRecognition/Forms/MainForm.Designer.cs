@@ -209,6 +209,7 @@ partial class MainForm
         this.btnTrain.TabIndex = 3;
         this.btnTrain.Text = "Modeli Eğit";
         this.btnTrain.UseVisualStyleBackColor = true;
+        this.btnTrain.Click += new System.EventHandler(this.btnTrain_Click);
         //
         // lblDataset
         //
