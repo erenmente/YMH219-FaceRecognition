@@ -12,6 +12,7 @@ namespace FaceRecognition.Forms;
 public partial class MainForm : Form
 {
     private readonly CameraService _camera = new();
+    private readonly FaceDatasetService _dataset = new();
     private FaceDetector? _detector;
 
     // Son işlenen kare ve içindeki yüzler (örnek eklerken kullanılır)
@@ -44,6 +45,7 @@ public partial class MainForm : Form
             tsslStatus.Text = "OpenCV yüklenemedi.";
         }
 
+        RefreshDatasetInfo();
         UpdateButtons();
     }
 
@@ -236,6 +238,86 @@ public partial class MainForm : Form
 
     #endregion
 
+    #region Eğitim verisi
+
+    /// <summary>
+    /// Son karedeki (kamera veya seçilen resim) en büyük yüzü, yazılan etiketle veri setine ekler.
+    /// </summary>
+    private void btnAddSample_Click(object? sender, EventArgs e)
+    {
+        string label = txtLabel.Text.Trim();
+        if (label.Length == 0)
+        {
+            ShowWarning("Önce kişi adını / etiketini yazın (ör. Eren).");
+            txtLabel.Focus();
+            return;
+        }
+
+        if (_lastFrame == null || _lastFaces.Length == 0)
+        {
+            ShowWarning("Görüntüde yüz algılanmadı. Kamerayı başlatıp yüzünüzün dikdörtgen içine alındığından emin olun.");
+            return;
+        }
+
+        Rect largestFace = _lastFaces.OrderByDescending(r => r.Width * r.Height).First();
+
+        try
+        {
+            using Mat face = FaceDetector.ExtractFace(_lastFrame, largestFace);
+            _dataset.AddSample(label, face);
+            RefreshDatasetInfo();
+
+            int count = _dataset.GetLabels().FirstOrDefault(l => l.Name == label)?.SampleCount ?? 0;
+            tsslStatus.Text = $"Örnek eklendi: {label} ({count} örnek). Farklı açılardan birkaç örnek daha ekleyin.";
+        }
+        catch (ArgumentException ex)
+        {
+            ShowWarning(ex.Message);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowError($"Örnek kaydedilemedi.\n\nAyrıntı: {ex.Message}");
+        }
+    }
+
+    private void lstLabels_SelectedIndexChanged(object? sender, EventArgs e)
+    {
+        // Listeden bir kişi seçilince adı etiket kutusuna yazılır (aynı kişiye örnek eklemek kolaylaşır).
+        if (lstLabels.SelectedItem is LabelInfo info)
+        {
+            txtLabel.Text = info.Name;
+        }
+    }
+
+    private void btnOpenFolder_Click(object? sender, EventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start("explorer.exe", _dataset.RootFolder);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            ShowError($"Klasör açılamadı: {_dataset.RootFolder}\n\nAyrıntı: {ex.Message}");
+        }
+    }
+
+    private void RefreshDatasetInfo()
+    {
+        List<LabelInfo> labels = _dataset.GetLabels();
+
+        lstLabels.BeginUpdate();
+        lstLabels.Items.Clear();
+        foreach (LabelInfo label in labels)
+        {
+            lstLabels.Items.Add(label);
+        }
+        lstLabels.EndUpdate();
+
+        lblDataset.Text = $"Veri seti: {labels.Count} kişi, {labels.Sum(l => l.SampleCount)} örnek";
+    }
+
+    #endregion
+
     private void UpdateButtons()
     {
         bool ready = _detector != null;
@@ -244,10 +326,16 @@ public partial class MainForm : Form
         btnStartCamera.Enabled = ready && !cameraOn;
         btnStopCamera.Enabled = cameraOn;
         btnSelectImage.Enabled = ready;
+        btnAddSample.Enabled = ready;
     }
 
     private void ShowError(string message)
     {
         MessageBox.Show(message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+    }
+
+    private void ShowWarning(string message)
+    {
+        MessageBox.Show(message, "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 }

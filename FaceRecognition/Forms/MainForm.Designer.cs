@@ -199,6 +199,7 @@ partial class MainForm
         this.btnAddSample.TabIndex = 2;
         this.btnAddSample.Text = "Örnek Ekle (görüntüdeki yüz)";
         this.btnAddSample.UseVisualStyleBackColor = true;
+        this.btnAddSample.Click += new System.EventHandler(this.btnAddSample_Click);
         //
         // btnTrain
         //
@@ -230,6 +231,7 @@ partial class MainForm
         this.lstLabels.Name = "lstLabels";
         this.lstLabels.Size = new System.Drawing.Size(300, 104);
         this.lstLabels.TabIndex = 5;
+        this.lstLabels.SelectedIndexChanged += new System.EventHandler(this.lstLabels_SelectedIndexChanged);
         //
         // btnOpenFolder
         //
@@ -241,6 +243,7 @@ partial class MainForm
         this.btnOpenFolder.TabIndex = 6;
         this.btnOpenFolder.Text = "Veri Klasörünü Aç";
         this.btnOpenFolder.UseVisualStyleBackColor = true;
+        this.btnOpenFolder.Click += new System.EventHandler(this.btnOpenFolder_Click);
         //
         // lblInfo
         //
